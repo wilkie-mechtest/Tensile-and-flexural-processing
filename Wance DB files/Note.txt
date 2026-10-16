@@ -1,0 +1,7 @@
+This folder holds copies of the results files which are stored locally on the PC's running the Wance testing machines.
+These files are needed for the tensile and flexure data processing as they store user input variables, i.e. specimen gauge length, specimen diameter.
+It's ridiculous that this information isn't put into the test data file but it is not something I can change.
+
+These files should be updated automatically each hour by scripts running on the PC's controlling the Wance testing machines.
+The script is stored in the documents folder on the other PC's and file source is in the program folder and named WANCEMACHINE.mdb.
+The specific information needed is in the ParamFactValue table and accessed via Test ID.
