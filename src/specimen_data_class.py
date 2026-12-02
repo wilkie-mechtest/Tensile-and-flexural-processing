@@ -248,7 +248,6 @@ class test_specimen:
 				possible_test_numbers = int(test_IDs[0][0])
 
 			if selected_test_number == "all":
-				# Do all tests
 				for test_number in possible_test_numbers:
 					self.test_ID = test_number
 					test_details = dict(self.__getWanceTestDetails(test_number))
@@ -256,15 +255,26 @@ class test_specimen:
 					try:
 						self.span = float(test_details["Span between specimen supports"])
 					except:
-						self.span = float(test_details["Support span"])
+						try:
+							self.span = float(test_details["Support span"])
+						except:
+							self.span = float(input("Support span [mm]: "))
+
 					try:
 						self.thickness = float(test_details["Thickness of specimen"])
 					except:
-						self.thickness = float(test_details["Sample thickness"])
+						try:
+							self.thickness = float(test_details["Sample thickness"])
+						except:
+							self.thickness = float(input("Sample thickness [mm]: "))
+						
 					try:	
 						self.width = float(test_details["Width of specimen"])
 					except:	
-						self.width = float(test_details["Sample width"])
+						try:
+							self.width = float(test_details["Sample width"])
+						except:
+							self.width = float(input("Sample width [mm]: "))
 
 					self.peak_load = float(db_cursor.execute('SELECT MAX(LoadValue) FROM OriginalData where TestNo={:}'.format(test_number)).fetchall()[0][0])
 
@@ -281,12 +291,30 @@ class test_specimen:
 			else:
 				test_details = dict(self.__getWanceTestDetails(selected_test_number))
 				self.test_ID = selected_test_number
+
 				try:
 					self.span = float(test_details["Span between specimen supports"])
 				except:
-					self.span = float(test_details["Support span"])
-				self.thickness = float(test_details["Thickness of specimen"])
-				self.width = float(test_details["Width of specimen"])
+					try:
+						self.span = float(test_details["Support span"])
+					except:
+						self.span = float(input("Support span [mm]: "))
+
+				try:
+					self.thickness = float(test_details["Thickness of specimen"])
+				except:
+					try:
+						self.thickness = float(test_details["Sample thickness"])
+					except:
+						self.thickness = float(input("Sample thickness [mm]: "))
+					
+				try:	
+					self.width = float(test_details["Width of specimen"])
+				except:	
+					try:
+						self.width = float(test_details["Sample width"])
+					except:
+						self.width = float(input("Sample width [mm]: "))
 
 				self.peak_load = float(db_cursor.execute('SELECT MAX(LoadValue) FROM OriginalData where TestNo={:}'.format(selected_test_number)).fetchall()[0][0])
 
@@ -335,18 +363,19 @@ class test_specimen:
 		
 		lower_mpa = lower_percent * self.uts / 100
 		upper_mpa = upper_percent * self.uts / 100
-		if upper_percent == 0 or upper_mpa >= self.dataset[-1][2]:
+		# Not sure what the goal was here but it doesn't make sense to me.
+		# if upper_percent == 0 or upper_mpa >= self.dataset[-1][2]:
 
-			if upper_mpa >= self.dataset[-1][2]:
-				print("Upper percentage is too high, try again.")
+		#	if upper_mpa >= self.dataset[-1][2]:
+		#		print("Upper percentage is too high, try again.")
 
-			while(1):
-				upper_percent = int(input("Upper percent: "))
-				upper_mpa = upper_percent * self.uts / 100
-				if upper_mpa >= self.dataset[-1][2] or upper_percent <= lower_percent:
-					print("Upper percentage is too high, try again.")
-				else:
-					break
+		#	while(1):
+		#		upper_percent = int(input("Upper percent: "))
+		#		upper_mpa = upper_percent * self.uts / 100
+		#		if upper_mpa >= self.dataset[-1][2] or upper_percent <= lower_percent:
+		#			print("Upper percentage is too high, try again.")
+		#		else:
+		#			break
 
 		below_lower_yield = True
 
