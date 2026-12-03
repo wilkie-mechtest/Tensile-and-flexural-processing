@@ -5,11 +5,12 @@ import time
 
 # Yes, it's shit, it's confusing, it's a mess. It works most of the time and that's good enough.
 
-print("Data processing V1.2")
+print("Data processing V1.3")
 # Made flexural testing able to use crosshead displacement. Should be selected automatically.
 # Added in more options to be automatically checked for flexural sample dimensions and support span.
 # Asks for gauge length and area if not found automatically.
 # Can now use crosshead displacement instead of extensometer for tensile and flexural tests. Automatically selected based on peak extension value. Assumes if peak elongation < 0.01 mm then extensometer is not used
+# V1.3: Optional compliance correction (mm/N) for Wance flexural.
 
 logging.basicConfig(filename="logging.log", level=logging.DEBUG, format='%(asctime)s %(name)s %(message)s')
 logger = logging.getLogger(__name__)
