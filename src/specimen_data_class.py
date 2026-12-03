@@ -10,6 +10,9 @@ from pathlib import Path
 
 class test_specimen:
 
+	# Last compliance value entered. Persists acsross tests/.db files until script closed.
+	last_compliance = None
+
 	def __init__(self, machine, test_type, max_extend_value=2):
 		# This is the maximum percentage strain to be added in the x-axis of the graph
 		# Having the whole test graphed is not helpful for just finding the yield point
@@ -245,84 +248,94 @@ class test_specimen:
 					else:
 						break
 			else:
-				possible_test_numbers = int(test_IDs[0][0])
+				selected_test_number = int(test_IDs[0][0])
 
 			if selected_test_number == "all":
 				for test_number in possible_test_numbers:
-					self.test_ID = test_number
-					test_details = dict(self.__getWanceTestDetails(test_number))
-
-					try:
-						self.span = float(test_details["Span between specimen supports"])
-					except:
-						try:
-							self.span = float(test_details["Support span"])
-						except:
-							self.span = float(input("Support span [mm]: "))
-
-					try:
-						self.thickness = float(test_details["Thickness of specimen"])
-					except:
-						try:
-							self.thickness = float(test_details["Sample thickness"])
-						except:
-							self.thickness = float(input("Sample thickness [mm]: "))
-						
-					try:	
-						self.width = float(test_details["Width of specimen"])
-					except:	
-						try:
-							self.width = float(test_details["Sample width"])
-						except:
-							self.width = float(input("Sample width [mm]: "))
-
-					self.peak_load = float(db_cursor.execute('SELECT MAX(LoadValue) FROM OriginalData where TestNo={:}'.format(test_number)).fetchall()[0][0])
-
-					# Control step one is inital loading with indicator, 2 is unloading, 3 is a load hold for indicator to be removed, and 4 is load to failure 
-					# Test procedure is as described in ISO 178 and is method B
-					self.dataset = db_cursor.execute('SELECT ID, LoadValue, ExtendValue FROM OriginalData WHERE TestNo={:g} AND CtrlStep=1 ORDER BY ID'.format(test_number)).fetchall()
-					if max([x[2] for x in self.dataset]) <= 0.01 :
-						# If the machine has been run without a dial indicator, only using crosshead for displacement, then it will have all zeros under extend step.
-						# In that case grab the crosshead displacement from PositionValue to use instead.
-						self.dataset = db_cursor.execute('SELECT ID, LoadValue, PositionValue FROM OriginalData WHERE TestNo={:g} AND CtrlStep=1 ORDER BY ID'.format(test_number)).fetchall()
-						print("Crosshead displacement used in place of indicator data.")
-
-					self.__flexuralProcessing()
+					self.__processFlexuralTest(db_cursor, test_number)
 			else:
-				test_details = dict(self.__getWanceTestDetails(selected_test_number))
-				self.test_ID = selected_test_number
+				self.__processFlexuralTest(db_cursor, selected_test_number)
 
+	def __processFlexuralTest(self, db_cursor, test_number):
+		# Loads and processes a single flexural test from an open Wance data file
+		self.test_ID = test_number
+		test_details = dict(self.__getWanceTestDetails(test_number))
+
+		try:
+			self.span = float(test_details["Span between specimen supports"])
+		except:
+			try:
+				self.span = float(test_details["Support span"])
+			except:
+				self.span = float(input("Support span [mm]: "))
+
+		try:
+			self.thickness = float(test_details["Thickness of specimen"])
+		except:
+			try:
+				self.thickness = float(test_details["Sample thickness"])
+			except:
+				self.thickness = float(input("Sample thickness [mm]: "))
+
+		try:
+			self.width = float(test_details["Width of specimen"])
+		except:
+			try:
+				self.width = float(test_details["Sample width"])
+			except:
+				self.width = float(input("Sample width [mm]: "))
+
+		self.peak_load = float(db_cursor.execute('SELECT MAX(LoadValue) FROM OriginalData where TestNo={:}'.format(test_number)).fetchall()[0][0])
+
+		# Control step one is inital loading with indicator, 2 is unloading, 3 is a load hold for indicator to be removed, and 4 is load to failure 
+		# Test procedure is as described in ISO 178 and is method B
+		raw_dataset = db_cursor.execute('SELECT ID, LoadValue, ExtendValue FROM OriginalData WHERE TestNo={:g} AND CtrlStep=1 ORDER BY ID'.format(test_number)).fetchall()
+		if max([x[2] for x in raw_dataset]) <= 0.01 :
+			# If the machine has been run without a dial indicator, only using crosshead for displacement, then it will have all zeros under extend step.
+			# In that case grab the crosshead displacement from PositionValue to use instead.
+			raw_dataset = db_cursor.execute('SELECT ID, LoadValue, PositionValue FROM OriginalData WHERE TestNo={:g} AND CtrlStep=1 ORDER BY ID'.format(test_number)).fetchall()
+			print("Crosshead displacement used in place of indicator data.")
+			# If compliance value is known/needed, entered here
+			self.compliance = self.__askCompliance()
+			compliance = self.compliance
+		else:
+			# No compliance correction if indicator data exists
+			compliance = 0.0
+
+		# Compliance correction: remove the machine deflection (compliance [mm/N] * load [N]) from each displacement
+		self.dataset = [(x[0], float(x[1]), float(x[2]) - compliance * float(x[1])) for x in raw_dataset]
+
+		self.__flexuralProcessing()
+
+	def __askCompliance(self, label=""):
+		# Optional machine compliance in mm/N.
+		# Previous value kept on the class so it carries over between tests and data files.
+		previous = test_specimen.last_compliance
+		if previous is None:
+			hint = "leave blank or 0 for none"
+		else:
+			hint = "leave blank to reuse {:g}, 0 for none".format(previous)
+
+		while(1):
+			compliance = input("Compliance correction [mm/N] ({}): ".format(hint)).strip()
+			if compliance == "":
+				compliance = 0.0 if previous is None else previous
+			else:
 				try:
-					self.span = float(test_details["Span between specimen supports"])
-				except:
-					try:
-						self.span = float(test_details["Support span"])
-					except:
-						self.span = float(input("Support span [mm]: "))
+					compliance = float(compliance)
+				except ValueError:
+					print("Not a valid number")
+					continue
+				if compliance < 0:
+					print("Compliance cannot be negative")
+					continue
 
-				try:
-					self.thickness = float(test_details["Thickness of specimen"])
-				except:
-					try:
-						self.thickness = float(test_details["Sample thickness"])
-					except:
-						self.thickness = float(input("Sample thickness [mm]: "))
-					
-				try:	
-					self.width = float(test_details["Width of specimen"])
-				except:	
-					try:
-						self.width = float(test_details["Sample width"])
-					except:
-						self.width = float(input("Sample width [mm]: "))
-
-				self.peak_load = float(db_cursor.execute('SELECT MAX(LoadValue) FROM OriginalData where TestNo={:}'.format(selected_test_number)).fetchall()[0][0])
-
-				# Control step one is inital loading with indicator, 2 is unloading, 3 is a load hold for indicator to be removed, and 4 is load to failure 
-				# Test procedure is as described in ISO 178 and is method B
-				self.dataset = db_cursor.execute('SELECT ID, LoadValue, ExtendValue FROM OriginalData WHERE TestNo={:g} AND CtrlStep=1 ORDER BY ID'.format(selected_test_number)).fetchall()
-				
-				self.__flexuralProcessing()
+			if compliance:
+				print("Compliance correction of {:g} mm/N will be applied.".format(compliance))
+			else:
+				print("No compliance correction applied.")
+			test_specimen.last_compliance = compliance
+			return compliance
 
 	def __getWanceTestDetails(self, test_number):
 		# Returns a dict of all the test details
